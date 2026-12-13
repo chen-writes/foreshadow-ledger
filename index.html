@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>伏笔账本 Foreshadow Ledger</title>
+<meta name="description" content="给网文作者用的本地伏笔、规则与人物知识追踪工具。纯本地，不联网，不用注册。">
+<style>
+  :root{
+    --bg:#14110d; --panel:#1e1a14; --panel2:#262019; --ink:#f2e9d8; --muted:#b8a888;
+    --line:#3a3226; --accent:#d9a441; --accent-ink:#1a1408; --red:#e0654f; --green:#7fb069; --blue:#6ea8c9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif SC","Songti SC",serif;line-height:1.55}
+  header{padding:28px 20px 10px;max-width:1080px;margin:0 auto}
+  h1{margin:0;font-size:32px;letter-spacing:.08em}
+  h1 small{display:block;font-size:13px;color:var(--muted);letter-spacing:.18em;margin-top:4px;font-weight:normal}
+  .tagline{color:var(--muted);margin:10px 0 0}
+  main{max-width:1080px;margin:0 auto;padding:16px 20px 60px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .stat b{font-size:28px;display:block}
+  .stat span{color:var(--muted);font-size:13px}
+  .stat.danger b{color:var(--red)}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .bar input,.bar select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+  .bar input[type=search]{flex:1;min-width:160px}
+  button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:bold}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+  .card.overdue{border-color:var(--red)}
+  .card h3{margin:0;font-size:18px}
+  .meta{color:var(--muted);font-size:13px}
+  .notes{white-space:pre-wrap;font-size:14px;color:#e6dbc4}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+  .chip.type-foreshadow{color:var(--accent);border-color:var(--accent)}
+  .chip.type-rule{color:var(--blue);border-color:var(--blue)}
+  .chip.type-knowledge{color:var(--green);border-color:var(--green)}
+  .chip.overdue{color:#fff;background:var(--red);border-color:var(--red)}
+  .actions{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+  .actions button{padding:5px 11px;font-size:13px}
+  .empty{border:1px dashed var(--line);border-radius:12px;padding:40px 20px;text-align:center;color:var(--muted);margin-top:16px}
+  dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(560px,92vw)}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  dialog h2{margin:0 0 14px;font-size:20px}
+  dialog label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+  dialog input,dialog select,dialog textarea{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:14px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+  footer{max-width:1080px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>伏笔账本<small>FORESHADOW LEDGER</small></h1>
+  <p class="tagline">哪一章埋了什么、准备哪一章回收、拖了多久没回收，一眼看清。纯本地运行，不联网，不用注册，稿子不出你的电脑。</p>
+</header>
+<main>
+  <section class="stats" id="stats"></section>
+
+  <section class="bar">
+    <label>当前写到第 <input id="currentChapter" type="number" min="1" style="width:76px"> 章</label>
+    <input id="search" type="search" placeholder="搜索标题、人物、备注…">
+    <select id="filterType">
+      <option value="">全部类型</option>
+      <option value="foreshadow">伏笔</option>
+      <option value="rule">规则卡</option>
+      <option value="knowledge">人物知识</option>
+    </select>
+    <select id="filterStatus">
+      <option value="">全部状态</option>
+      <option value="open">未回收</option>
+      <option value="done">已回收</option>
+      <option value="dropped">已废弃</option>
+      <option value="overdue">已逾期</option>
+    </select>
+    <button class="primary" id="addBtn">＋ 新建条目</button>
+  </section>
+
+  <section class="bar" style="margin-top:10px">
+    <button id="demoBtn">载入示例（第十三号休眠舱）</button>
+    <button id="exportJsonBtn">导出 JSON</button>
+    <button id="exportMdBtn">导出 Markdown</button>
+    <button id="importBtn">导入 JSON</button>
+    <input id="importFile" type="file" accept="application/json" hidden>
+    <button id="clearBtn">清空全部</button>
+  </section>
+
+  <section class="grid" id="list"></section>
+  <div class="empty" id="empty" hidden>账本还是空的。点「新建条目」记下第一个伏笔，或者先载入示例看看效果。</div>
+</main>
+<footer>数据保存在浏览器 localStorage 中。换电脑或清缓存前，请先导出 JSON 备份。开源协议：MIT。</footer>
+
+<dialog id="editor">
+  <h2 id="editorTitle">新建条目</h2>
+  <form method="dialog" id="editorForm">
+    <label>类型</label>
+    <select id="fType">
+      <option value="foreshadow">伏笔</option>
+      <option value="rule">规则卡</option>
+      <option value="knowledge">人物知识</option>
+    </select>
+    <label>标题 *</label>
+    <input id="fTitle" required placeholder="例如：13号休眠舱的铭牌被刮掉了">
+    <div class="row">
+      <div><label>埋设章节</label><input id="fPlanted" type="number" min="1"></div>
+      <div><label>预计回收章节</label><input id="fPayoff" type="number" min="1"></div>
+    </div>
+    <div class="row">
+      <div><label>状态</label>
+        <select id="fStatus">
+          <option value="open">未回收</option>
+          <option value="done">已回收</option>
+          <option value="dropped">已废弃</option>
+        </select>
+      </div>
+      <div><label>相关人物 / 道具（逗号分隔）</label><input id="fRelated" placeholder="主角, AI, 休眠舱"></div>
+    </div>
+    <label>备注（规则卡写触发条件与例外；人物知识写他知道什么、误以为什么）</label>
+    <textarea id="fNotes" rows="4"></textarea>
+    <div class="dialog-actions">
+      <button type="button" id="cancelBtn">取消</button>
+      <button type="submit" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const KEY = "foreshadow-ledger-v1";
+const TYPE_LABEL = {foreshadow:"伏笔", rule:"规则卡", knowledge:"人物知识"};
+const STATUS_LABEL = {open:"未回收", done:"已回收", dropped:"已废弃"};
+
+let state = load();
+let editingId = null;
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){ const s = JSON.parse(raw); if(s && Array.isArray(s.items)) return s; }
+  }catch(e){}
+  return {currentChapter: 1, items: []};
+}
+function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function isOverdue(it){
+  return it.type === "foreshadow" && it.status === "open" && it.payoff && Number(it.payoff) < Number(state.currentChapter);
+}
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function render(){
+  document.getElementById("currentChapter").value = state.currentChapter;
+  const items = state.items;
+  const open = items.filter(i => i.type==="foreshadow" && i.status==="open").length;
+  const overdue = items.filter(isOverdue).length;
+  const rules = items.filter(i => i.type==="rule").length;
+  const knowledge = items.filter(i => i.type==="knowledge").length;
+  document.getElementById("stats").innerHTML = [
+    [open, "未回收伏笔", ""],
+    [overdue, "已逾期（该回收了）", overdue ? "danger" : ""],
+    [rules, "规则卡", ""],
+    [knowledge, "人物知识条目", ""],
+  ].map(([n,label,cls]) => `<div class="stat ${cls}"><b>${n}</b><span>${label}</span></div>`).join("");
+
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const ft = document.getElementById("filterType").value;
+  const fs = document.getElementById("filterStatus").value;
+  const visible = items.filter(it => {
+    if(ft && it.type !== ft) return false;
+    if(fs === "overdue"){ if(!isOverdue(it)) return false; }
+    else if(fs && it.status !== fs) return false;
+    if(q && !`${it.title} ${it.related} ${it.notes}`.toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b) => (isOverdue(b)-isOverdue(a)) || ((a.payoff||9999)-(b.payoff||9999)));
+
+  document.getElementById("empty").hidden = visible.length > 0;
+  document.getElementById("list").innerHTML = visible.map(it => `
+    <article class="card ${isOverdue(it) ? "overdue" : ""}">
+      <div class="chips">
+        <span class="chip type-${it.type}">${TYPE_LABEL[it.type]}</span>
+        <span class="chip">${STATUS_LABEL[it.status]}</span>
+        ${isOverdue(it) ? `<span class="chip overdue">逾期 ${state.currentChapter - it.payoff} 章</span>` : ""}
+      </div>
+      <h3>${esc(it.title)}</h3>
+      <div class="meta">
+        ${it.planted ? `埋于第 ${it.planted} 章` : ""}
+        ${it.payoff ? ` · 预计第 ${it.payoff} 章回收` : ""}
+        ${it.related ? ` · ${esc(it.related)}` : ""}
+      </div>
+      ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ""}
+      <div class="actions">
+        ${it.status === "open" ? `<button data-act="done" data-id="${it.id}">标记回收</button>` : ""}
+        <button data-act="edit" data-id="${it.id}">编辑</button>
+        <button data-act="del" data-id="${it.id}">删除</button>
+      </div>
+    </article>`).join("");
+}
+
+const dialog = document.getElementById("editor");
+function openEditor(it){
+  editingId = it ? it.id : null;
+  document.getElementById("editorTitle").textContent = it ? "编辑条目" : "新建条目";
+  document.getElementById("fType").value = it?.type || "foreshadow";
+  document.getElementById("fTitle").value = it?.title || "";
+  document.getElementById("fPlanted").value = it?.planted || state.currentChapter;
+  document.getElementById("fPayoff").value = it?.payoff || "";
+  document.getElementById("fStatus").value = it?.status || "open";
+  document.getElementById("fRelated").value = it?.related || "";
+  document.getElementById("fNotes").value = it?.notes || "";
+  dialog.showModal();
+}
+
+document.getElementById("addBtn").onclick = () => openEditor(null);
+document.getElementById("cancelBtn").onclick = () => dialog.close();
+document.getElementById("editorForm").addEventListener("submit", () => {
+  const data = {
+    type: document.getElementById("fType").value,
+    title: document.getElementById("fTitle").value.trim(),
+    planted: Number(document.getElementById("fPlanted").value) || null,
+    payoff: Number(document.getElementById("fPayoff").value) || null,
+    status: document.getElementById("fStatus").value,
+    related: document.getElementById("fRelated").value.trim(),
+    notes: document.getElementById("fNotes").value.trim(),
+  };
+  if(!data.title) return;
+  if(editingId){
+    const it = state.items.find(i => i.id === editingId);
+    if(it) Object.assign(it, data);
+  }else{
+    state.items.push({id: uid(), ...data});
+  }
+  save(); render();
+});
+
+document.getElementById("list").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act]");
+  if(!btn) return;
+  const it = state.items.find(i => i.id === btn.dataset.id);
+  if(!it) return;
+  if(btn.dataset.act === "done"){ it.status = "done"; save(); render(); }
+  if(btn.dataset.act === "edit"){ openEditor(it); }
+  if(btn.dataset.act === "del"){
+    if(confirm(`删除「${it.title}」？`)){
+      state.items = state.items.filter(i => i.id !== it.id);
+      save(); render();
+    }
+  }
+});
+
+document.getElementById("currentChapter").addEventListener("change", e => {
+  state.currentChapter = Math.max(1, Number(e.target.value) || 1);
+  save(); render();
+});
+for(const id of ["search","filterType","filterStatus"]){
+  document.getElementById(id).addEventListener("input", render);
+}
+
+function download(name, text, mime){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type: mime}));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+document.getElementById("exportJsonBtn").onclick = () =>
+  download("foreshadow-ledger.json", JSON.stringify(state, null, 2), "application/json");
+document.getElementById("exportMdBtn").onclick = () => {
+  const lines = [`# 伏笔账本（当前写到第 ${state.currentChapter} 章）`, ""];
+  for(const type of Object.keys(TYPE_LABEL)){
+    const group = state.items.filter(i => i.type === type);
+    if(!group.length) continue;
+    lines.push(`## ${TYPE_LABEL[type]}`, "");
+    for(const it of group){
+      lines.push(`- [${it.status === "done" ? "x" : " "}] **${it.title}**` +
+        `${it.planted ? `（埋于第 ${it.planted} 章` : "（"}` +
+        `${it.payoff ? `，预计第 ${it.payoff} 章回收` : ""}，${STATUS_LABEL[it.status]}）` +
+        `${it.related ? ` 相关：${it.related}` : ""}`);
+      if(it.notes) lines.push(`  - ${it.notes.replace(/\n/g, "\n  - ")}`);
+    }
+    lines.push("");
+  }
+  download("foreshadow-ledger.md", lines.join("\n"), "text/markdown");
+};
+document.getElementById("importBtn").onclick = () => document.getElementById("importFile").click();
+document.getElementById("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  try{
+    const s = JSON.parse(await file.text());
+    if(!s || !Array.isArray(s.items)) throw new Error("格式不对");
+    state = {currentChapter: Number(s.currentChapter) || 1, items: s.items};
+    save(); render();
+    alert("导入成功。");
+  }catch(err){ alert("导入失败：" + err.message); }
+  e.target.value = "";
+});
+document.getElementById("clearBtn").onclick = () => {
+  if(confirm("清空全部条目？建议先导出 JSON 备份。")){
+    state.items = []; save(); render();
+  }
+};
+document.getElementById("demoBtn").onclick = () => {
+  if(state.items.length && !confirm("载入示例会追加到现有条目后面，继续？")) return;
+  const demo = [
+    {type:"foreshadow", title:"船员名单12人，休眠舱却有13个在运行", planted:1, payoff:15, status:"open", related:"主角, AI", notes:"回收时揭晓：13号舱里不是人，是胚胎/基因备份。"},
+    {type:"foreshadow", title:"AI的航行日志日期比今天晚三天", planted:2, payoff:10, status:"open", related:"AI", notes:"日志不是记录过去，是在预测死亡。"},
+    {type:"foreshadow", title:"临终录音每播放一次少一个词", planted:5, payoff:22, status:"open", related:"舰长, 主角", notes:"三句权限口令藏在录音里，逼玩家第一次听就记全。"},
+    {type:"rule", title:"氧气只够4人同时清醒", planted:1, payoff:null, status:"open", related:"全体玩家", notes:"触发：清醒人数超过4，氧气报警。例外：13号舱不耗氧。作用：强制轮班休眠。"},
+    {type:"rule", title:"休眠不是治疗，是记忆覆盖", planted:4, payoff:null, status:"open", related:"全体玩家", notes:"每次休眠恢复伤势，但一段记忆会被船员的记忆替换。玩家前期只知道前半句。"},
+    {type:"knowledge", title:"主角知道AI在撒谎，但不知道为什么", planted:8, payoff:null, status:"open", related:"主角", notes:"误以为：AI叛变。真相：AI在执行筛选协议，优先级高于船员安全。"},
+  ];
+  state.currentChapter = 12;
+  state.items.push(...demo.map(d => ({id: uid(), ...d})));
+  save(); render();
+};
+
+render();
+</script>
+</body>
+</html>
